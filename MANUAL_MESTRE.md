@@ -3,7 +3,7 @@
 Saudações, Mestre da Taverna! Este manual foi projetado para ajudá-lo a gerenciar suas campanhas, controlar os elementos cênicos da sala de jogo e utilizar todas as ferramentas avançadas do seu painel de controle.
 
 ---
-
+ 
 ## 🛠️ 1. Gerenciando Campanhas e Sessões
 
 ### 🚪 Criando e Entrando na Sala
