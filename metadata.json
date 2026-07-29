@@ -1,0 +1,6 @@
+{
+  "name": "Tavernacúlos RPG",
+  "description": "Companion Digital para o sistema de RPG Épico RPG (Base 2d6) com criação guiada de fichas, chat em tempo real com dados e Oráculo IA.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

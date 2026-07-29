@@ -1,0 +1,33 @@
+services:
+  app:
+    build:
+      context: .
+      args:
+        VITE_SUPABASE_URL: ${VITE_SUPABASE_URL}
+        VITE_SUPABASE_ANON_KEY: ${VITE_SUPABASE_ANON_KEY}
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      GEMINI_API_KEY: ${GEMINI_API_KEY}
+      VITE_SUPABASE_URL: ${VITE_SUPABASE_URL}
+      VITE_SUPABASE_ANON_KEY: ${VITE_SUPABASE_ANON_KEY}
+    restart: unless-stopped
+
+# NOTA IMPORTANTE SOBRE O BANCO / SUPABASE
+# --------------------------------------------------------------------------
+# Este compose sobe SO o app (front + Express). Ele nao inclui um Postgres
+# "puro" porque o app depende do schema auth.* (Supabase Auth) e do
+# Realtime, que so existem numa instancia Supabase de verdade. Duas opcoes:
+#
+# 1) Supabase Cloud (mais simples): crie um projeto em supabase.com, rode
+#    supabase/schema.sql no SQL Editor, e preencha VITE_SUPABASE_URL e
+#    VITE_SUPABASE_ANON_KEY no .env antes de "docker compose up".
+#
+# 2) Supabase self-hosted via Docker (Postgres + Auth + Realtime + Studio
+#    juntos): use o docker-compose oficial do Supabase
+#    (https://github.com/supabase/supabase/tree/master/docker) rodando ao
+#    lado deste, e aponte VITE_SUPABASE_URL para o Kong local (ex:
+#    http://localhost:8000). Depois rode supabase/schema.sql contra esse
+#    Postgres self-hosted.
