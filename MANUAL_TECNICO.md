@@ -293,6 +293,8 @@ A inteligência artificial opera através de uma rota segura proxy Express (`/ap
 
 A sala de campanha oferece suporte a videoconferência e chamadas de áudio imersivas integradas em tempo real via Jitsi Meet.
 
+> **Servidor**: por padrão o app usa o servidor público `meet.jit.si`. Para rodar sua própria instância (recomendado em produção — sem depender de infraestrutura de terceiros), veja o guia em [`jitsi/README.md`](./jitsi/README.md). O domínio usado é controlado pela variável `VITE_JITSI_DOMAIN` (lida em tempo de build, junto com as variáveis do Supabase — ver seção 8).
+
 ### Regras de Negócio e Configuração Dinâmica
 *   **Instanciação da Sala**: O nome da sala é gerado de forma estritamente dinâmica seguindo o padrão `Tavernaculos-Campanha-${campaignId}`, o que garante canais isolados e seguros para cada mesa.
 *   **Identificação Automática**: O componente captura o `displayName` normalizado (via `getCurrentUser()`, que lê o `display_name` salvo nos metadados do usuário no Supabase Auth) e o repassa como `userInfo.displayName` para o Jitsi, inserindo-o automaticamente na chamada com seu nome correto sem necessidade de digitação.
@@ -324,7 +326,7 @@ O projeto roda tanto localmente via `npm` quanto containerizado via Docker; os d
 
 ### Variável de build vs. variável de runtime
 
-`VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` são lidas pelo Vite **em tempo de build** e ficam embutidas no bundle JS enviado ao navegador — não são lidas em runtime pelo `server.ts`. Por isso o `Dockerfile` as recebe como `ARG` (disponíveis durante `RUN npm run build`), e o `docker-compose.yml` as repassa via `build.args`, não só via `environment`. Já `GEMINI_API_KEY` é o oposto: só é usada em runtime, pelo backend Express (`/api/oracle`), então basta estar em `environment`.
+`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` e `VITE_JITSI_DOMAIN` são lidas pelo Vite **em tempo de build** e ficam embutidas no bundle JS enviado ao navegador — não são lidas em runtime pelo `server.ts`. Por isso o `Dockerfile` as recebe como `ARG` (disponíveis durante `RUN npm run build`), e o `docker-compose.yml` as repassa via `build.args`, não só via `environment`. Já `GEMINI_API_KEY` é o oposto: só é usada em runtime, pelo backend Express (`/api/oracle`), então basta estar em `environment`.
 
 ### Passo a passo mínimo
 

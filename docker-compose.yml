@@ -5,6 +5,7 @@ services:
       args:
         VITE_SUPABASE_URL: ${VITE_SUPABASE_URL}
         VITE_SUPABASE_ANON_KEY: ${VITE_SUPABASE_ANON_KEY}
+        VITE_JITSI_DOMAIN: ${VITE_JITSI_DOMAIN}
     ports:
       - "${PORT:-3000}:3000"
     environment:
@@ -13,6 +14,7 @@ services:
       GEMINI_API_KEY: ${GEMINI_API_KEY}
       VITE_SUPABASE_URL: ${VITE_SUPABASE_URL}
       VITE_SUPABASE_ANON_KEY: ${VITE_SUPABASE_ANON_KEY}
+      VITE_JITSI_DOMAIN: ${VITE_JITSI_DOMAIN}
     restart: unless-stopped
 
 # NOTA IMPORTANTE SOBRE O BANCO / SUPABASE
@@ -31,3 +33,9 @@ services:
 #    lado deste, e aponte VITE_SUPABASE_URL para o Kong local (ex:
 #    http://localhost:8000). Depois rode supabase/schema.sql contra esse
 #    Postgres self-hosted.
+#
+# VIDEOCONFERÊNCIA (JITSI)
+# --------------------------------------------------------------------------
+# Este compose não inclui o Jitsi. Ele roda como uma stack Docker separada
+# (o próprio projeto oficial jitsi/docker-jitsi-meet), pois tem requisitos de
+# rede diferentes (porta UDP dedicada, IP público). Veja jitsi/README.md.

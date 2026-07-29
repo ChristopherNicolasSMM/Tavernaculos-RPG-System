@@ -22,6 +22,7 @@ export default function JitsiCall({ campaignId, campaignName, userDisplayName, o
 
   useEffect(() => {
     let active = true;
+    const jitsiDomain = import.meta.env.VITE_JITSI_DOMAIN || 'meet.jit.si';
     const scriptId = 'jitsi-external-api-script';
     let script = document.getElementById(scriptId) as HTMLScriptElement;
 
@@ -37,7 +38,6 @@ export default function JitsiCall({ campaignId, campaignName, userDisplayName, o
         }
       }
 
-      const domain = 'meet.jit.si';
       // Format room name as requested: Tavernaculos-Campanha-${campaignId}
       const roomName = `Tavernaculos-Campanha-${campaignId}`;
 
@@ -97,7 +97,7 @@ export default function JitsiCall({ campaignId, campaignName, userDisplayName, o
       };
 
       try {
-        const api = new window.JitsiMeetExternalAPI(domain, options);
+        const api = new window.JitsiMeetExternalAPI(jitsiDomain, options);
         jitsiApiRef.current = api;
         setLoading(false);
 
@@ -114,7 +114,7 @@ export default function JitsiCall({ campaignId, campaignName, userDisplayName, o
     if (!script) {
       script = document.createElement('script');
       script.id = scriptId;
-      script.src = 'https://meet.jit.si/external_api.js';
+      script.src = `https://${jitsiDomain}/external_api.js`;
       script.async = true;
       script.onload = () => {
         initJitsi();
