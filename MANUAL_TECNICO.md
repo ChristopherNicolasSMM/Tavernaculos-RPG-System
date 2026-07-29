@@ -48,15 +48,15 @@ Abaixo estão detalhados os principais fluxos de interação suportados pelo sis
 
 ### UC01: Alteração Segura de Senha
 *   **Atores**: Jogador Autenticado.
-*   **Pré-requisitos**: Usuário deve estar logado e possuir sessão válida no Firebase Auth.
+*   **Pré-requisitos**: Usuário deve estar logado e possuir sessão válida no Supabase Auth.
 *   **Fluxo Principal**:
     1. O usuário clica em "Meu Perfil".
     2. Clica nos atalhos rápidos de estatísticas para verificar seu progresso ou rola até a seção "Alterar Senha do Grimório".
     3. Digita a nova senha e a confirmação (mínimo de 6 caracteres).
-    4. O sistema valida localmente e envia a requisição de atualização para o Firebase Authentication.
+    4. O sistema valida localmente e chama `supabase.auth.updateUser({ password })`.
     5. O sistema exibe um aviso de sucesso.
 *   **Tratamento de Exceções**:
-    *   *Sessão expirada ou antiga*: O Firebase exige login recente para atualizar a senha (`auth/requires-recent-login`). O sistema captura o erro de forma elegante e orienta o usuário a deslogar e relogar na taverna para proceder com a alteração com segurança.
+    *   *Sessão expirada ou antiga*: quando a API retorna um erro relacionado à sessão, o sistema orienta o usuário a deslogar e relogar na taverna para proceder com a alteração com segurança.
 
 ### UC02: Gestão de Clima Visual (Plano de Fundo do Chat)
 *   **Atores**: Mestre da Campanha.
@@ -65,17 +65,17 @@ Abaixo estão detalhados os principais fluxos de interação suportados pelo sis
     1. O Mestre acessa a sala de jogo.
     2. Navega até a aba **Recursos** (painel direito) e seleciona um recurso visual de Mapa ou Monstro com URL de imagem cadastrada.
     3. Clica em **🖼️ Definir no Fundo**.
-    4. O sistema atualiza o documento da campanha no Firestore (`ambientBgUrl` e `ambientBgName`).
-    5. Através de escuta em tempo real (`onSnapshot`), todos os jogadores na sala têm o plano de fundo de seus respectivos chats atualizado instantaneamente com uma camada semitransparente, imersiva e borrada da ilustração do cenário.
+    4. O sistema atualiza a linha da campanha no Postgres (`ambient_bg_url` e `ambient_bg_name`), via `setCampaignAmbientBg()` em `src/lib/db.ts`.
+    5. Através da assinatura Realtime do Supabase (`postgres_changes` na tabela `campaigns`), todos os jogadores na sala têm o plano de fundo de seus respectivos chats atualizado instantaneamente com uma camada semitransparente, imersiva e borrada da ilustração do cenário.
 *   **Fluxo de Limpeza**:
     1. O Mestre clica em **🌟 Fundo Ativo (Remover)** no card do recurso ou no banner de status no topo.
-    2. O Firestore define o campo como nulo e o chat retorna ao seu fundo padrão profundo (#0b1120).
+    2. As colunas são definidas como `null` e o chat retorna ao seu fundo padrão profundo (#0b1120).
 
 ### UC03: Linha do Tempo de Evolução (Jornada de Lendas)
 *   **Atores**: Jogador.
 *   **Pré-requisitos**: Personagem criado ou campanha ativa.
 *   **Fluxo Principal**:
-    1. Toda vez que um personagem é criado, alterado (atributos ou aptidões aumentados) ou recebe recompensas de XP do Mestre, o sistema cria um registro histórico na coleção `evolution_logs`.
+    1. Toda vez que um personagem é criado, alterado (atributos ou aptidões aumentados) ou recebe recompensas de XP do Mestre, o sistema cria um registro histórico na tabela `evolution_logs`.
     2. O jogador clica no botão "Histórico" (ícone de relógio com seta) ao lado do personagem no painel de controle.
     3. O sistema abre a modal **Jornada de Lendas**, listando cronologicamente todas as conquistas do explorador (criação, aumentos de atributos, perícias treinadas e prêmios de XP recebidos com o nome da campanha correspondente).
     4. O jogador clica em **Exportar Jornada (HTML)** para gerar um arquivo HTML autônomo, estilizado e pronto para guardar como registro offline ou imprimir.
@@ -84,85 +84,112 @@ Abaixo estão detalhados os principais fluxos de interação suportados pelo sis
 
 ## 🗄️ 3. Diagrama de Entidade-Relacionamento (DER/MER)
 
-Os dados são armazenados de forma estruturada no **Google Firebase Firestore** usando coleções de documentos indexados e otimizados para sincronização síncrona em milissegundos.
+Os dados são armazenados de forma relacional no **Postgres**, provisionado via **[Supabase](https://supabase.com)** (Auth + Realtime + Row Level Security). O schema completo, com todas as constraints e políticas de segurança, vive em [`supabase/schema.sql`](./supabase/schema.sql) — este diagrama é um resumo dele.
 
 ```mermaid
 erDiagram
     users {
-        string uid PK
-        string email
-        string displayName
-        string photoURL
+        uuid id PK "= auth.users.id"
+        text email
+        text display_name
+        text photo_url
+        text role "user | admin"
     }
-    
+
     campaigns {
-        string id PK
-        string name
-        string description
-        string era
-        string inviteCode
-        string masterId FK
-        string ambientBgUrl
-        string ambientBgName
-        array members
-        int createdAt
+        uuid id PK
+        text name
+        text description
+        uuid master_id FK
+        text era
+        text invite_code UK
+        text invite_password
         boolean archived
+        text ambient_bg_url
+        text ambient_bg_name
+        timestamptz created_at
+    }
+
+    campaign_members {
+        uuid campaign_id PK,FK
+        uuid user_id PK,FK
+        text role "master | player"
+        timestamptz joined_at
     }
 
     characters {
-        string id PK
-        string userId FK
-        string campaignId FK
-        string name
-        string concept
-        string avatarUrl
-        int xpTotal
-        int xpAvailable
-        int pvCurrent
-        int pvComprado
-        object attributes "vig, agi, int"
-        array skills "id, level"
+        uuid id PK
+        uuid user_id FK
+        uuid campaign_id FK "nullable"
+        text name
+        text concept
+        text avatar_url
+        int xp_total
+        int xp_available
+        int current_pv "nullable"
+        int pv_comprado
+        int vig
+        int agi
+        int int_attr
+        jsonb virtues
+        jsonb defects
+        jsonb skills
+        jsonb equipment
+        numeric money
     }
 
     evolution_logs {
-        string id PK
-        string characterId FK
-        string characterName
-        string campaignId FK
-        string campaignName
-        string type "creation, evolution, xp_reward"
-        string description
-        int timestamp
+        uuid id PK
+        uuid character_id FK
+        text character_name
+        uuid campaign_id FK "nullable"
+        text campaign_name
+        text type "creation, evolution, xp_reward"
+        text description
+        timestamptz created_at
     }
 
     messages {
-        string id PK
-        string campaignId FK
-        string userId FK
-        string userName
-        string content
-        string type "chat, oracle, dice"
-        string visibility "public, private, solo"
-        int timestamp
+        uuid id PK
+        uuid campaign_id FK
+        text user_id "uuid do jogador OU 'oracle'/'system'"
+        text user_name
+        text content
+        text type "text, dice, file, oracle"
+        text visibility "global, private, solo"
+        text[] recipient_uids
+        jsonb dice_data
+        timestamptz created_at
     }
 
     campaign_resources {
-        string id PK
-        string campaignId FK
-        string type "monster, map, npc, quest"
-        string name
-        string description
-        string imageUrl
-        string parentMapId FK
-        object details "custom metadata fields"
+        uuid id PK
+        uuid campaign_id FK
+        text type "monsters, maps, npcs, adventures"
+        text name
+        text description
+        jsonb data "campos específicos por tipo (hp, imageUrl, parentMapId...)"
     }
 
     users ||--o{ characters : "possui"
+    users ||--o{ campaign_members : "participa"
+    campaigns ||--o{ campaign_members : "lista membros"
     campaigns ||--o{ campaign_resources : "contém"
     campaigns ||--o{ messages : "recebe"
     characters ||--o{ evolution_logs : "registra"
     campaigns ||--o{ characters : "vincula"
 ```
+
+> **Nota sobre `messages.user_id`**: é uma coluna `text` (não `uuid` com FK) de propósito — as mensagens do Oráculo de IA e do Sistema usam os remetentes fixos `'oracle'` e `'system'`, que não existem como linhas em `public.users`.
+
+### Camada de acesso a dados (`src/lib/`)
+
+Nenhum componente React fala com o Supabase diretamente. Toda leitura/escrita passa por três módulos:
+
+*   **`src/lib/supabase.ts`**: instancia o client (`createClient`) a partir de `VITE_SUPABASE_URL`/`VITE_SUPABASE_ANON_KEY`.
+*   **`src/lib/mappers.ts`**: converte linhas do Postgres (`snake_case`) para os tipos do app (`camelCase`, definidos em `src/types.ts`) e vice-versa. É aqui que campos "soltos" como os de `campaign_resources.data` (jsonb) são achatados de volta para o formato que a UI espera (`item.hp`, `item.imageUrl`, etc.).
+*   **`src/lib/db.ts`**: funções de domínio (`subscribeCampaignsForUser`, `createCampaign`, `sendMessage`, `deleteCharacter`, ...) usadas pelos componentes. As funções `subscribe*` fazem uma consulta inicial e depois abrem um canal Realtime (`supabase.channel(...).on('postgres_changes', ...)`), retornando uma função de *cleanup* — o mesmo padrão de `useEffect` que o antigo `onSnapshot` do Firestore já usava.
+*   **`src/lib/authState.ts`**: mantém um `getCurrentUser()` síncrono (equivalente ao antigo `auth.currentUser` do Firebase), atualizado em segundo plano por `supabase.auth.onAuthStateChange`.
 
 ---
 
@@ -222,22 +249,32 @@ classDiagram
 
 ---
 
-## 🛡️ 5. Regras de Segurança do Banco de Dados (Security Rules)
+## 🛡️ 5. Regras de Segurança do Banco de Dados (Row Level Security)
 
-As regras do Firestore garantem que apenas participantes autorizados de uma campanha possam visualizar e criar mensagens, recursos ou log de evolução, mantendo a integridade dos dados e a privacidade dos dados de jogo:
+Com o Postgres/Supabase, as antigas *Security Rules* do Firestore viraram políticas de **Row Level Security (RLS)**, definidas em [`supabase/schema.sql`](./supabase/schema.sql) e aplicadas pelo próprio Postgres em cada consulta (não apenas no client). Elas garantem que apenas participantes autorizados de uma campanha possam visualizar e criar mensagens, recursos ou log de evolução, mantendo a integridade dos dados e a privacidade dos dados de jogo:
 
-1.  **Coleção `campaigns`**:
-    *   Qualquer usuário autenticado pode criar.
-    *   Leitura permitida se o UID do usuário estiver listado no array de `members`.
-    *   Edição restrita ao Mestre (`masterId === request.auth.uid`).
-2.  **Coleção `characters`**:
-    *   Apenas o proprietário do personagem (`userId === request.auth.uid`) pode editar os atributos de sua ficha.
-    *   O Mestre da campanha vinculada tem permissão de edição parcial para aplicar alteração de PV (Dano/Cura) e conceder XP.
-3.  **Coleção `messages`**:
-    *   Qualquer membro da mesa correspondente pode criar e ler.
-    *   Mensagens privadas do Mestre só são visíveis para ele mesmo e o jogador destinatário.
-4.  **Coleção `evolution_logs`**:
+1.  **Tabela `campaigns`**:
+    *   Qualquer usuário autenticado pode criar (`insert ... with check (auth.uid() = master_id)`).
+    *   Leitura permitida para qualquer usuário autenticado (mesma permissividade do Firestore original).
+    *   Edição restrita ao Mestre ou a membros listados em `campaign_members`.
+    *   Exclusão restrita ao Mestre (`master_id`).
+2.  **Tabela `campaign_members`**:
+    *   Nova em relação ao Firestore: substitui o array `members` embutido no documento da campanha por uma tabela normalizada, o que também é o que permite políticas de RLS por linha.
+    *   Inserção/remoção permitida ao próprio usuário (entrar/sair) ou ao Mestre da campanha.
+3.  **Tabela `characters`**:
+    *   Apenas o proprietário do personagem (`user_id = auth.uid()`) pode editar os atributos de sua ficha.
+    *   O Mestre da campanha vinculada (`campaigns.master_id = auth.uid()`) tem permissão de edição parcial para aplicar alteração de PV (Dano/Cura) e conceder XP.
+    *   Exclusão restrita ao proprietário.
+4.  **Tabela `messages`**:
+    *   Leitura restrita a membros da campanha correspondente (via `campaign_members`) ou ao Mestre.
+    *   Qualquer usuário autenticado pode criar mensagens (inclusive em nome dos remetentes especiais `'oracle'`/`'system'`, usados pelas respostas automáticas).
+    *   Mensagens privadas/solo (`visibility`) são filtradas no client a partir de `recipient_uids`; a leitura no banco continua liberada para todos os membros da mesa — a granularidade fina por destinatário é uma regra de apresentação, igual já era no Firestore.
+5.  **Tabela `evolution_logs`**:
     *   Qualquer usuário autenticado participante da campanha pode ler e registrar.
+6.  **Tabela `campaign_resources`**:
+    *   Leitura e escrita liberadas para qualquer usuário autenticado (mesma permissividade do Firestore original — a UI restringe os botões de edição a `isMaster` no front).
+
+> Diferença importante em relação ao Firestore: como RLS roda **dentro do Postgres**, essas regras valem também para qualquer acesso via SQL direto (Studio, `psql`, funções de banco), não só para chamadas feitas pelo client `supabase-js`.
 
 ---
 
@@ -257,8 +294,8 @@ A inteligência artificial opera através de uma rota segura proxy Express (`/ap
 A sala de campanha oferece suporte a videoconferência e chamadas de áudio imersivas integradas em tempo real via Jitsi Meet.
 
 ### Regras de Negócio e Configuração Dinâmica
-*   **Instanciação da Sala**: O nome da sala é gerado de forma estritamente dinâmica seguindo o padrão `Tavernaculos-Campanha-${campaignId}` do Firestore, o que garante canais isolados e seguros para cada mesa.
-*   **Identificação Automática**: O componente captura o `displayName` do Firebase Auth do jogador e o repassa como `userInfo.displayName` para o Jitsi, inserindo-o automaticamente na chamada com seu nome correto sem necessidade de digitação.
+*   **Instanciação da Sala**: O nome da sala é gerado de forma estritamente dinâmica seguindo o padrão `Tavernaculos-Campanha-${campaignId}`, o que garante canais isolados e seguros para cada mesa.
+*   **Identificação Automática**: O componente captura o `displayName` normalizado (via `getCurrentUser()`, que lê o `display_name` salvo nos metadados do usuário no Supabase Auth) e o repassa como `userInfo.displayName` para o Jitsi, inserindo-o automaticamente na chamada com seu nome correto sem necessidade de digitação.
 *   **Interface Limpa e Integrada**: Através do `configOverwrite` e do `interfaceConfigOverwrite`, botões de chat interno do Jitsi, convites e gravação de tela são desativados, mantendo em destaque apenas ferramentas essenciais de videoconferência (microfone, câmera, compartilhamento de tela, grade de participantes, configurações e levantada de mão).
 *   **Controle de Recursos e Vazamento de Memória**: O componente carrega a API externa de forma preguiçosa (`lazy load`) apenas quando o botão de entrada é acionado pelo usuário. Ao fechar a chamada ou sair da sala de campanha, o ciclo de vida do React invoca o método `.dispose()` da instância da API, finalizando imediatamente qualquer captura de áudio ou vídeo e desalocando recursos com segurança.
 
@@ -272,3 +309,25 @@ A sala de campanha oferece suporte a videoconferência e chamadas de áudio imer
     4. O Jitsi inicia com áudio e vídeo desativados (para evitar ruído inicial). O jogador gerencia seus controles de mídia diretamente na barra inferior do Jitsi.
     5. O usuário pode clicar em "Minimizar Vídeo" para ocultar os feeds de vídeo mantendo apenas o canal de áudio síncrono ativo, ou clicar em "Sair da Chamada / Desconectar" para desligar.
 
+
+---
+
+## 🐳 8. Infraestrutura e Deploy (Docker + Supabase)
+
+O projeto roda tanto localmente via `npm` quanto containerizado via Docker; os dois caminhos usam exatamente o mesmo `npm run build`/`npm start` por baixo.
+
+### Componentes
+
+*   **`Dockerfile`**: build multi-stage (`node:20-alpine`). O stage `build` roda `npm install` + `npm run build` (Vite para o front, `esbuild` para empacotar `server.ts` em `dist/server.cjs`); o stage `runtime` instala só as dependências de produção e copia `dist/`.
+*   **`docker-compose.yml`**: sobe apenas o serviço `app`. Não inclui um Postgres "puro" de propósito — o app depende do schema `auth.*` (Supabase Auth) e do Realtime, que só existem numa instância Supabase de verdade (Cloud ou self-hosted). Ver comentários no próprio arquivo para as duas opções.
+*   **`supabase/schema.sql`**: fonte da verdade do schema. Cria tabelas, índices, políticas de RLS (seção 5) e habilita a publicação Realtime (`alter publication supabase_realtime add table ...`) nas tabelas que têm listeners no front (`campaigns`, `characters`, `messages`, `campaign_resources`).
+
+### Variável de build vs. variável de runtime
+
+`VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` são lidas pelo Vite **em tempo de build** e ficam embutidas no bundle JS enviado ao navegador — não são lidas em runtime pelo `server.ts`. Por isso o `Dockerfile` as recebe como `ARG` (disponíveis durante `RUN npm run build`), e o `docker-compose.yml` as repassa via `build.args`, não só via `environment`. Já `GEMINI_API_KEY` é o oposto: só é usada em runtime, pelo backend Express (`/api/oracle`), então basta estar em `environment`.
+
+### Passo a passo mínimo
+
+1. Criar um projeto no [Supabase](https://supabase.com) (ou self-host) e rodar `supabase/schema.sql` no SQL Editor.
+2. Copiar `.env.example` para `.env` e preencher as chaves.
+3. `docker compose up --build` (ou, sem Docker: `npm install && npm run build && npm start`).
